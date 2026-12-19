@@ -1,4 +1,8 @@
-# CitizenFFB
+<p align="center">
+  <img src="docs/citizenffb.png" width="144" height="144" alt="CitizenFFB joystick and feedback arcs">
+</p>
+
+<h1 align="center">CitizenFFB</h1>
 
 **Force feedback for Star Citizen on the MOZA AB6.** CitizenFFB reads the game’s local telemetry and translates it into joystick resistance, damping, vibration and optional RGB alerts. It runs on Windows x64 alongside the game. No Stream Deck is required.
 
