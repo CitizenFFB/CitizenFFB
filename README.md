@@ -6,7 +6,7 @@
 
 **Force feedback for Star Citizen on the MOZA AB6.** CitizenFFB reads the game’s local telemetry and translates it into joystick resistance, damping, vibration and optional RGB alerts. It runs on Windows x64 alongside the game. No Stream Deck is required.
 
-[User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE-v0.2.1.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
+[User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE-v0.3.0.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
 
 ## What you can feel
 
@@ -19,6 +19,10 @@
 | Shield or hull loss | Impact cues inferred from changes in reported levels |
 
 Tune **18 effects** independently, adjust global strength, and preview different ship sizes and atmospheric densities offline. The [ship catalog](Ships.csv) maps 281 class and variant identifiers to four editable size profiles. Optional lighting supports 13 events with independent base and grip colors.
+
+## Windows download
+
+Open the [v0.3.0 preview](https://github.com/CitizenFFB/CitizenFFB/releases/tag/v0.3.0) and download **CitizenFFB-v0.3.0-win-x64-DirectInput.zip**. Extract it and run **CitizenFFB.exe**. This unsigned Windows x64 build includes the runtime. RGB requires a personal build with the optional MOZA SDK.
 
 ## Build the Windows preview
 

@@ -17,7 +17,16 @@ static class FlightChecks
         var frame=new Frame { Vehicle=new Vehicle {State=ship} };
         int[] Read(long t)=>fx.Read(Frame.Parser.ParseFrom(frame.ToByteArray()),false,t);
         var a=Read(100);
-        Check(a[6]==7500 && a[7]==10000 && a[8]==10000 && a[9]==10000 && a[15]==5000,"Flight inputs");
+        Check(a[6]==7500 && a[7]==10000 && a[8]==10000 && a[9]==10000 && a[15]==0,"Flight inputs");
+        ship.QuantumTravel.SpoolRatio=.6f;
+        ship.Health=.99998f;
+        ship.Shields.Level=.9997f;
+        a=Read(120);
+        Check(a[15]==6000 && a[12]==0 && a[13]==0,"Spool movement and damage noise");
+        var idle=new FlightEffects();
+        idle.Read(frame.Clone(),false,100);
+        ship.QuantumTravel.SpoolRatio=.7f;
+        Check(idle.Read(frame.Clone(),false,150)[15]>0 && idle.Read(frame.Clone(),false,450)[15]==0,"Stalled spool");
         Check(a[14]==0 && a[16]==0,"First sample");
         ship.Flight.State=new Configuration {IsLanded=true,Gear=3,Vtol=3};
         ship.Power.Engines=false;

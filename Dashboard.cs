@@ -115,6 +115,14 @@ sealed class Dashboard : Form
     AsyncServerStreamingCall<Frame> call;
     Task<bool> pending;
     long deadline;
+    long retryAt;
+    int attempts;
+    readonly Label vibration=new(){AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft};
+    readonly CheckBox mute=new(){Text="Mute vibration"};
+    readonly NumericUpDown batch=new(){Minimum=5,Maximum=25,Value=5};
+    int[] undoGains;
+    Button undo;
+    static readonly int[] vibrationRows=[4,5,6,10,11,12,13,14,15,16,17];
     ulong? sequence;
     int test = -1;
     static readonly Color teal = Color.FromArgb(0,107,104);
@@ -143,17 +151,29 @@ sealed class Dashboard : Form
         ForeColor=Color.FromArgb(25,45,64);
         AutoScaleDimensions=new SizeF(96,96);
         AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(842,620);
+        ClientSize=new Size(842,660);
+        AutoScroll=true;
         FormBorderStyle=FormBorderStyle.FixedSingle;
         MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
-        Caption("CitizenFFB",24,16,190).Font=new Font(Font.FontFamily,17,FontStyle.Bold);
+        using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("citizenffb.png"))
+        using(var logo=Image.FromStream(stream))
+        {
+            var icon=Place(new PictureBox {Image=new Bitmap(logo,80,80),SizeMode=PictureBoxSizeMode.Zoom},16,12,40,40);
+            icon.Disposed+=(_,_)=>icon.Image?.Dispose();
+        }
+        Caption("CitizenFFB",62,16,130).Font=new Font(Font.FontFamily,15,FontStyle.Bold);
         Place(telemetry,195,14,243,36);
         Place(device,446,14,252,36);
         Badge(telemetry,"SC · Idle",ForeColor);
         Badge(device,"AB6 · Checking",ForeColor);
         ActionButton("Devices",708,15,108,ShowDevices,ForeColor);
-        Caption("Secure the base and hold the grip. Start low. Offline tests last 2 seconds.",24,59,670);
+        Caption("All effects (%)",18,56,119);
+        Place(batch,137,58,70,31);
+        ActionButton("Set all 18",216,54,110,ApplyAll,teal);
+        undo=ActionButton("Undo",333,54,80,UndoAll,ForeColor);
+        undo.Enabled=false;
+        Caption("Hold the grip. Start low.",434,56,263);
         var logs=ActionButton("Open logs",708,55,108,OpenLogs,ForeColor,false);
         var tabs=Place(new TabControl(),8,92,826,361);
         foreach(string title in new[]{"Stick & weapons","Flight & systems","Damage & travel","Ship & atmosphere"})
@@ -229,7 +249,11 @@ sealed class Dashboard : Form
         ActionButton("Monitor",326,509,105,()=>Begin(-1,false),ForeColor);
         ActionButton("Start live FFB",443,509,155,()=>Begin(-1,true),teal);
         ActionButton("STOP   /   F12",613,509,203,()=>Stop("Stopped."),Color.Firebrick,false);
-        Place(status,24,560,790,54);
+        Place(vibration,24,551,625,36);
+        vibration.Text="Vibration · Idle";
+        vibration.ForeColor=teal;
+        Place(mute,650,551,170,36);
+        Place(status,24,593,790,60);
         status.Text="Ready. Offline tests need only the AB6. Live modes require Game Telemetry.";
         timer.Tick+=(_,_)=>Guard(Tick);
         FormClosing+=(_,_)=>Stop("Closing");
@@ -269,6 +293,21 @@ sealed class Dashboard : Form
         if(!timer.Enabled) status.Text="Effects, profiles and lighting saved. Passphrase excluded.";
     }
     int[] Strengths()=>gains.Select(g=>g.Value).ToArray();
+    void ApplyAll()
+    {
+        undoGains=Strengths();
+        foreach(var gain in gains) gain.Value=(int)batch.Value;
+        undo.Enabled=true;
+        status.Text=$"All 18 effects set to {batch.Value}%, including previously muted effects. Save settings to keep.";
+    }
+    void UndoAll()
+    {
+        if(undoGains==null) return;
+        for(int i=0;i<gains.Length;i++) gains[i].Value=undoGains[i];
+        undoGains=null;
+        undo.Enabled=false;
+        status.Text="Previous effect strengths restored.";
+    }
     void Guard(Action action)
     {
         try { action(); }
@@ -338,6 +377,44 @@ sealed class Dashboard : Form
         FindBase(di);
     }
 
+    static bool Retryable(StatusCode code)=>code is StatusCode.Unavailable or StatusCode.Cancelled
+        or StatusCode.DeadlineExceeded or StatusCode.Internal or StatusCode.Unknown or StatusCode.Aborted;
+    void CloseStream()
+    {
+        call?.Dispose(); call=null;
+        channel?.Dispose(); channel=null;
+        pending=null;
+        sequence=null;
+    }
+    void Connect()
+    {
+        retryAt=0;
+        deadline=Environment.TickCount64+8000;
+        channel=GrpcChannel.ForAddress("http://127.0.0.1:2942",new GrpcChannelOptions { HttpHandler=new SocketsHttpHandler {UseProxy=false} });
+        call=new GameTelemetryService.GameTelemetryServiceClient(channel).TelemetryStream(new Request(),
+            new Metadata { {"authorization","Bearer "+password.Text} });
+        pending=call.ResponseStream.MoveNext(CancellationToken.None);
+        status.Text=attempts==0?"Connecting to Star Citizen…":"Reconnecting to Star Citizen…  F12 cancels.";
+        Badge(telemetry,"SC · Connecting",Color.DarkGoldenrod);
+    }
+    void Retry(string reason,long now)
+    {
+        output?.Apply(default);
+        ClearLights();
+        foreach(var meter in meters) meter.Value=0;
+        vibration.Text="Vibration · Paused";
+        CloseStream();
+        effects=new();
+        recoil=new();
+        pressedUntil=0;
+        SetShip("");
+        attempts=Math.Min(5,attempts+1);
+        int seconds=Math.Min(15,1<<(attempts-1));
+        retryAt=now+seconds*1000;
+        log?.Add($"SC {reason}. Retry in {seconds}s");
+        Badge(telemetry,"SC · Reconnecting",Color.DarkGoldenrod);
+        status.Text=$"{reason}. Output paused. Retrying in {seconds}s. Stop or F12 cancels automatic resume.";
+    }
     void Begin(int row,bool motors)
     {
         if(timer.Enabled) return;
@@ -363,12 +440,7 @@ sealed class Dashboard : Form
         {
             recoil=new();
             OpenTrigger();
-            channel=GrpcChannel.ForAddress("http://127.0.0.1:2942",new GrpcChannelOptions { HttpHandler=new SocketsHttpHandler {UseProxy=false} });
-            call=new GameTelemetryService.GameTelemetryServiceClient(channel).TelemetryStream(new Request(),
-                new Metadata { {"authorization","Bearer "+password.Text} });
-            pending=call.ResponseStream.MoveNext(CancellationToken.None);
-            status.Text="Connecting to Star Citizen…";
-            Badge(telemetry,"SC · Connecting",Color.DarkGoldenrod);
+            Connect();
         }
         effects=new();
         ClearLights();
@@ -384,9 +456,18 @@ sealed class Dashboard : Form
     {
         long now=Environment.TickCount64;
         if((Program.GetAsyncKeyState(0x7B)&0x8000)!=0) { Stop("Stopped by F12."); return; }
+        Advance(now);
+    }
+    void Advance(long now)
+    {
+        if(retryAt!=0)
+        {
+            if(now>=retryAt) Connect();
+            return;
+        }
         if(now>=deadline) {
             if(test>=0) Stop($"{names[test]} finished. Last driver sample\n{output.Report}");
-            else { Stop("Telemetry timed out. Check the game and reconnect."); Badge(telemetry,"SC · Timed out",Color.Firebrick); }
+            else Retry("Telemetry timed out",now);
             return;
         }
         int[] raw;
@@ -403,7 +484,12 @@ sealed class Dashboard : Form
         {
             PollTrigger(now);
             if(!pending.IsCompleted) return;
-            if(!pending.GetAwaiter().GetResult()) { Stop("Stream ended."); Badge(telemetry,"SC · Stream ended",Color.Firebrick); return; }
+            try
+            {
+                if(!pending.GetAwaiter().GetResult()) { Retry("Stream ended",now); return; }
+            }
+            catch(RpcException ex) when(Retryable(ex.StatusCode)) { Retry(ex.StatusCode.ToString(),now); return; }
+            catch(OperationCanceledException) { Retry("Stream interrupted",now); return; }
             var frame=call.ResponseStream.Current;
             pending=call.ResponseStream.MoveNext(CancellationToken.None);
             if(frame.Header==null || frame.Header.Sequence<=sequence) { repeats++; return; }
@@ -411,6 +497,7 @@ sealed class Dashboard : Form
             else
             {
                 Badge(telemetry,"SC · Receiving",teal);
+                attempts=0;
                 log?.Add("SC receiving");
             }
             sequence=frame.Header.Sequence;
@@ -433,9 +520,15 @@ sealed class Dashboard : Form
         if(test<0) status.Text+=$"\nGunfire: {recoil.Source} · "+
             (triggerMissing?"Trigger unavailable":trigger==null?"Trigger not bound":"Trigger bound")+
             " · RGB: "+(lights==null?"Off":current<0?"Idle":palette[current].Name);
-        var levels=FlightEffects.Mix(raw,Strengths(),factor,effects.SideShield);
+        var strengths=Strengths();
+        var levels=FlightEffects.Mix(raw,strengths,factor,effects.SideShield);
+        string sources=string.Join(", ",vibrationRows.Where(i=>Math.Round(raw[i]*strengths[i]*factor/100)>0).Select(i=>names[i]));
+        if(mute.Checked) levels=levels with {Gun=0,Shake=0};
+        string label=(mute.Checked?"Muted":output==null?"Preview":"Vibration")+" · "+(sources.Length==0?"None":sources);
+        if(vibration.Text!=label) vibration.Text=label;
         output?.Apply(levels);
         string key=$"ship={shipKey} source={source} trigger={(triggerMissing?"unavailable":trigger==null?"unbound":now<pressedUntil?"pressed":"released")} native={(nativeGun==null?"missing":nativeGun>0?"active":"zero")} RGB={(lights==null?"off":current<0?"idle":palette[current].Name)}";
+        key+=" "+label;
         if(now>=nextSample || key!=lastEvent)
         {
             lastEvent=key;
@@ -454,17 +547,18 @@ sealed class Dashboard : Form
         Badge(telemetry,"SC · Idle",ForeColor);
         if(stick!=null) Badge(device,"AB6 · Checking",ForeColor);
         test=-1;
+        retryAt=0;
+        attempts=0;
+        vibration.Text="Vibration · Idle";
         output?.Dispose(); output=null;
         if(triggerStick!=stick) triggerStick?.Dispose();
         triggerStick=null;
         stick?.Dispose(); stick=null;
         input?.Dispose(); input=null;
-        call?.Dispose(); call=null;
-        channel?.Dispose(); channel=null;
-        pending=null;
-        sequence=null;
+        CloseStream();
         SetShip("");
         foreach(var b in actions) b.Enabled=true;
+        undo.Enabled=undoGains!=null;
         password.Enabled=yaw.Enabled=true;
         foreach(var meter in meters) meter.Value=0;
         status.Text=message;
@@ -584,6 +678,46 @@ sealed class Dashboard : Form
         if(n>=0) holdUntil=now+(n<3?550:180);
         if(current!=n) ShowLight(n);
     }
+    sealed class TestStream : IAsyncStreamReader<Frame>
+    {
+        public Frame Current {get;}=new Frame {Header=new Header {Sequence=1},ForceFeedback=new Feedback {StickShaker=.5f}};
+        public Task<bool> MoveNext(CancellationToken token)=>Task.FromResult(false);
+    }
+    void CheckControls()
+    {
+        int[] before=Strengths();
+        batch.Value=17;
+        ApplyAll();
+        if(Strengths().Any(x=>x!=17)) throw new Exception("Bulk setting failed");
+        UndoAll();
+        if(!before.SequenceEqual(Strengths())) throw new Exception("Undo failed");
+        if(Retryable(StatusCode.Unauthenticated) || Retryable(StatusCode.PermissionDenied))
+            throw new Exception("Authentication must not loop");
+        sequence=500;
+        deadline=1300;
+        pending=Task.FromException<bool>(new RpcException(new Status(StatusCode.Unavailable,"test")));
+        Advance(1000);
+        if(retryAt!=2000 || sequence!=null || pending!=null) throw new Exception("Disconnect failed");
+        Advance(1999);
+        if(retryAt!=2000) throw new Exception("Backoff failed");
+        // Simulate a new stream whose sequence counter has restarted.
+        retryAt=0;
+        deadline=10000;
+        call=new AsyncServerStreamingCall<Frame>(new TestStream(),Task.FromResult(new Metadata()),
+            ()=>Status.DefaultSuccess,()=>new Metadata(),()=>{});
+        pending=Task.FromResult(true);
+        gains[5].Value=5;
+        master.Value=100;
+        profile[0].Value=100;
+        profile[4].Value=100;
+        Advance(2050);
+        if(sequence!=1 || attempts!=0 || !vibration.Text.Contains("Stick shaker")) throw new Exception("Resume failed");
+        Advance(2100);
+        if(retryAt!=3100 || meters[5].Value!=0) throw new Exception("Stream end failed");
+        Stop("Test");
+        if(retryAt!=0 || timer.Enabled) throw new Exception("Retry cancellation failed");
+        Console.WriteLine("Bulk settings, undo, disconnect, stream restart, source display and stop passed.");
+    }
     internal static void Check()
     {
         Levels[] expected=[new(100,0,0,0,0,0),new(0,200,0,0,0,0),new(0,0,300,0,0,0),
@@ -598,6 +732,7 @@ sealed class Dashboard : Form
         MozaLights.Check();
         var rgb=new int[18];
         using var panel=new Dashboard();
+        panel.CheckControls();
         panel.LoadColors(null);
         var binding=new FireTrigger(Guid.NewGuid(),"Test stick",1);
         var saved=JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(new Settings([],false,Master:65,Trigger:binding)));

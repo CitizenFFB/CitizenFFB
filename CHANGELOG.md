@@ -1,5 +1,9 @@
 # CitizenFFB releases
 
+## 0.3.0
+
+The dashboard now reconnects after interrupted telemetry, shows active vibration sources, and can mute vibration independently. Set all 18 effects to a common strength and undo the change. Quantum spool vibration now requires increasing progress. Very small hull and shield changes no longer generate repeated impacts.
+
 ## 0.2.1
 
 Removed the live packet counter. Added a local rotating debug log and an Open logs button.

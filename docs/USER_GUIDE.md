@@ -4,6 +4,14 @@
 
 The SC badge says Receiving when fresh data arrives, even when the current frame has no force signals. A stalled stream times out. The AB6 badge checks DirectInput every second. Input acquired confirms the app can read the device. Neither check measures physical motor output.
 
+## Connection and vibration controls
+
+Monitor and live mode automatically reconnect after a timeout or a temporary connection error. The GUI clears feedback, event history and lighting requests during the interruption. The selected mode resumes when fresh telemetry returns. Retries back off from one to fifteen seconds. Stop or F12 cancels retries. A rejected passphrase stops the connection until you enter a valid one.
+
+While stopped, select 5–25% and click **Set all 18**. This replaces every effect slider, including zeros. **Undo** restores the previous mix. **Save settings** keeps the change. Global strength is a separate multiplier. Start low because simultaneous effects add together.
+
+The vibration line names the active periodic effects across all tabs. Monitor previews the same sources without motor output. **Mute vibration** silences the two vibration channels for this session while keeping friction, damping, centering and RGB. If a shake remains with vibration muted, isolate Air stiffness, Engine resistance and the base's own settings. If it disappears, set the indicated effect slider to zero and retest.
+
 ## First flight
 
 1. Secure the base and calibrate it in MOZA Cockpit. Use a separate DirectInput preset with low overall force. Keep some hardware centering if desired. Close other FFB utilities. Check that joy.cpl lists MOZA AB6.
@@ -64,7 +72,7 @@ These six use the game's feedback fields. The GUI also synthesizes the following
 | Hull loss | Horizontal pulse on a health decrease. Damage direction and cause are unknown. |
 | Shield loss | Pulse on a shield level drop. Four-face ships use sideways vibration for dominant side loss, otherwise vertical. Power or mode changes may mimic damage. |
 | Touchdown | Airborne to landed transition, scaled by the preceding descent rate. |
-| Quantum spool | Rising rumble during partial spool in idle or aligning states. |
+| Quantum spool | Rising rumble during partial spool in idle or aligning states. Stops after 250 ms without progress. |
 | Quantum entry / exit | Kick when entering or leaving travel. |
 | Zero health | Decaying pulse when reported positive health reaches zero. This is a destruction estimate. Missing telemetry or leaving a seat never counts as destruction. |
 
@@ -78,7 +86,7 @@ Snubs use Small. Missing sizes inherit a matching base model where possible. Oth
 
 Space defaults to 90% and full atmosphere to 110%. The multiplier blends linearly using external atmospheric density from zero to the configurable full-density point (default 1.225 kg/m³), then multiplies by the size percentage. Missing density counts as zero. The live status shows the combined multiplier. The air spring also depends directly on density. Offline tests simulate individual inputs and apply the preview density and size multipliers, so the spring test works even with preview density zero.
 
-Resistance drives DirectInput friction, damping drives a damper. Vertical vibration runs at 25 Hz and horizontal vibration at 12.5 Hz. Each mixed channel caps at 25%. Different effects can add together, so this is not a total torque limit. Requests last 250 ms. Missing native feedback clears those six inputs. Vehicle effects can still run independently. A stalled stream exits after 300 ms following the first frame. Restart after a disconnect or passphrase change.
+Resistance drives DirectInput friction, damping drives a damper. Vertical vibration runs at 25 Hz and horizontal vibration at 12.5 Hz. Each mixed channel caps at 25%. Different effects can add together, so this is not a total torque limit. Requests last 250 ms. Missing native feedback clears those six inputs. Vehicle effects can still run independently. After 300 ms without a fresh frame, the GUI pauses output and retries. The legacy console mode exits on timeout.
 
 If acquisition fails, close competing controller tools and try starting the bridge before launching the game. DirectInput requires exclusive acquisition for effects. If the game loses joystick input, quit the bridge. Hardware and driver compatibility have not been verified. If a driver rejects any required effect the bridge stops.
 

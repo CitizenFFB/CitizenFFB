@@ -9,6 +9,7 @@ sealed class FlightEffects
     readonly long[] ends=new long[Count];
     readonly int[] peaks=new int[Count];
     Ship previous;
+    long spoolUntil;
     public bool SideShield { get; private set; }
     public static string Key(Ship s)=>s?.Type==1 ? (string.IsNullOrEmpty(s.ClassName)?s.Name:s.ClassName) : "";
     static double Safe(double x)=>double.IsFinite(x)?x:0;
@@ -25,7 +26,7 @@ sealed class FlightEffects
         var s=frame.Vehicle?.State;
         var old=previous;
         previous=s;
-        if(Key(s)=="" || Key(s)!=Key(old)) { old=null; Array.Clear(ends); }
+        if(Key(s)=="" || Key(s)!=Key(old)) { old=null; Array.Clear(ends); spoolUntil=0; }
         if(s?.Type!=1) return a;
         void Pulse(int i,double strength=1)
         {
@@ -51,7 +52,14 @@ sealed class FlightEffects
             }
             if(s.Power?.Engines==true) { a[9]=10000; ends[9]=0; }
             else if(s.Power?.Engines==false && old?.Power?.Engines==true) Pulse(9);
-            if(q is {State:2 or 3,SpoolRatio:>0 and <1}) a[15]=Unit(q.SpoolRatio);
+            // A drive can sit partially charged while waiting for alignment.
+            if(q is {State:2 or 3,SpoolRatio:>0 and <1} && old?.QuantumTravel is {} priorDrive)
+            {
+                if(q.SpoolRatio>priorDrive.SpoolRatio+.0001f) spoolUntil=now+250;
+                if(q.SpoolRatio<priorDrive.SpoolRatio-.0001f) spoolUntil=0;
+                if(now<spoolUntil) a[15]=Unit(q.SpoolRatio);
+            }
+            else spoolUntil=0;
             if(old?.QuantumTravel is {State:>0} prior && q is {State:>0} && (prior.State==4)!=(q.State==4)) Pulse(16);
             if(old?.Flight?.State is {} before && cfg!=null)
             {
@@ -60,9 +68,10 @@ sealed class FlightEffects
                 if(!before.IsLanded && cfg.IsLanded)
                     Pulse(14,.25+Math.Max(0,-(old.Flight.Instruments?.VerticalSpeedIndicator??0))/10);
             }
-            if(old is {HasHealth:true} && s.HasHealth && old.Health>s.Health)
+            // Ignore sub-0.1 percentage point fluctuations and leave a gap between impacts.
+            if(old is {HasHealth:true} && s.HasHealth && old.Health-s.Health>=.001f && now>=ends[12])
                 Pulse(12,.25+10*(old.Health-s.Health));
-            if(old?.Shields is {} prev && s.Shields is {} shield && prev.Level>shield.Level+.0001 &&
+            if(old?.Shields is {} prev && s.Shields is {} shield && prev.Level-shield.Level>=.001f && now>=ends[13] &&
                s.Power?.ShieldGenerators!=false && s.Power?.ShieldEmitters!=false)
             {
                 SideShield=false;
