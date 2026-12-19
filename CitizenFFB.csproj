@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <Version>0.2.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Ships.csv" LogicalName="Ships.csv" />
+    <Content Include="vendor/MOZA_SDK.dll" Condition="Exists('vendor/MOZA_SDK.dll')" Link="MOZA_SDK.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="LICENSE;THIRD_PARTY.md;notices/*.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <PackageReference Include="SharpDX.DirectInput" Version="4.2.0" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.76.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.76.0" PrivateAssets="all" />
+    <PackageReference Include="Google.Protobuf" Version="3.33.5" />
+    <Protobuf Include="flight.proto" GrpcServices="Client" />
+  </ItemGroup>
+</Project>
