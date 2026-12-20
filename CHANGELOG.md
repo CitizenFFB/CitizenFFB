@@ -1,5 +1,13 @@
 # CitizenFFB releases
 
+## 0.4.0
+
+The dark dashboard saves separate SCM and NAV effect strengths and follows the reported flight mode. Export and import both profiles as JSON. Optional fire button settings moved to Advanced.
+
+## 0.3.1
+
+NAV mode suppresses gunfire recoil and firing lights, including held pulses and bound triggers. The dashboard shows the reported mode. Apply a shared strength while live, check how many effects changed and undo the last batch edit.
+
 ## 0.3.0
 
 The dashboard now reconnects after interrupted telemetry, shows active vibration sources, and can mute vibration independently. Set all 18 effects to a common strength and undo the change. Quantum spool vibration now requires increasing progress. Very small hull and shield changes no longer generate repeated impacts.

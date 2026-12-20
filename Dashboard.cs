@@ -14,16 +14,17 @@ sealed class Dashboard : Form
     static readonly string[] hints = ["Move left and right","Move forward and back","Sweep sideways quickly","Sweep fore and aft quickly","Vertical buzz · 25 Hz","Sideways rumble · 12.5 Hz",
         "Sideways rumble","Move away from center","Move against friction","Move as friction fades","Vertical click","Sideways click",
         "Sideways impact","Short vertical buzz","Vertical thump","Rising rumble","Vertical kick","Decaying rumble"];
-    readonly TrackBar[] gains = new TrackBar[FlightEffects.Count];
-    readonly ProgressBar[] meters = new ProgressBar[FlightEffects.Count];
+    readonly StrengthBar[] gains = new StrengthBar[FlightEffects.Count];
+    readonly StrengthBar[] meters = new StrengthBar[FlightEffects.Count];
     readonly List<Button> actions = new();
     readonly Label status = new(), device = new(), telemetry = new();
     readonly System.Windows.Forms.Timer health = new() {Interval=1000};
     static void Badge(Label label,string text,Color color)
     {
         label.Text=text;
-        label.ForeColor=color;
-        label.BackColor=Color.FromArgb(24,color.R,color.G,color.B);
+        label.ForeColor=color==Color.Firebrick?Color.Salmon:color==teal?Color.Aquamarine:
+            color==Color.DarkGoldenrod?Color.Gold:Color.Gainsboro;
+        label.BackColor=Color.FromArgb(30,51,70);
         label.TextAlign=ContentAlignment.MiddleCenter;
     }
     readonly TextBox password = new() { UseSystemPasswordChar = true, PlaceholderText = "Game telemetry passphrase", MaxLength = 128 };
@@ -46,8 +47,21 @@ sealed class Dashboard : Form
         catch(Exception) { status.Text="Logs folder: "+log.Folder; }
     }
     record Settings(int[] Gains, bool Yaw, int[] Profile=null, Dictionary<string,int> Ships=null, Guid? Preferred=null,
-        Dictionary<string,LightSetting> Lighting=null,int Master=100,FireTrigger Trigger=null);
-    readonly TrackBar master=new(){Minimum=0,Maximum=150,TickFrequency=25,Value=100,AutoSize=false};
+        Dictionary<string,LightSetting> Lighting=null,int Master=100,FireTrigger Trigger=null,int[] NavGains=null);
+    readonly ComboBox mix=new(){DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Effect profile"};
+    int[][] banks;
+    int editing;
+    void SwitchMix(int index)
+    {
+        if(index==editing || index<0) return;
+        banks[editing]=Strengths();
+        editing=index;
+        for(int i=0;i<gains.Length;i++) gains[i].Value=banks[index][i];
+        undoGains=null;
+        undo.Enabled=false;
+        bulkNote.Text=index==1?"Editing NAV · live gunfire is blocked":"Editing SCM · also used outside NAV";
+    }
+    readonly StrengthBar master=new(){Maximum=150,Value=100,AccessibleName="Master strength"};
     readonly Label triggerInfo=new();
     FireTrigger trigger;
     Joystick triggerStick;
@@ -121,22 +135,30 @@ sealed class Dashboard : Form
     readonly CheckBox mute=new(){Text="Mute vibration"};
     readonly NumericUpDown batch=new(){Minimum=5,Maximum=25,Value=5};
     int[] undoGains;
-    Button undo;
+    Button undo,apply;
+    readonly Label bulkNote=new(){TextAlign=ContentAlignment.MiddleLeft};
     static readonly int[] vibrationRows=[4,5,6,10,11,12,13,14,15,16,17];
     ulong? sequence;
     int test = -1;
     static readonly Color teal = Color.FromArgb(0,107,104);
+    static readonly Color surface=Color.FromArgb(24,37,54),accent=Color.FromArgb(86,226,206),button=Color.FromArgb(44,65,87);
 
     T Place<T>(T c,int x,int y,int w,int h) where T:Control
     {
         c.SetBounds(x,y,w,h);
+        if(c is TextBox or NumericUpDown or ComboBox)
+        {
+            c.BackColor=button;
+            c.ForeColor=Color.White;
+            if(c is ComboBox box) box.FlatStyle=FlatStyle.Flat;
+        }
         (host??this).Controls.Add(c);
         return c;
     }
     Label Caption(string text,int x,int y,int w) => Place(new Label {Text=text,TextAlign=ContentAlignment.MiddleLeft},x,y,w,30);
     Button ActionButton(string text,int x,int y,int w,Action action,Color color,bool idle=true)
     {
-        var b = Place(new Button {Text=text,FlatStyle=FlatStyle.Flat,BackColor=color,ForeColor=Color.White},x,y,w,34);
+        var b = Place(new Button {Text=text,FlatStyle=FlatStyle.Flat,BackColor=color==ForeColor?button:color,ForeColor=Color.White},x,y,w,34);
         b.FlatAppearance.BorderSize=0;
         b.Click += (_,_) => Guard(action);
         if(idle) actions.Add(b);
@@ -147,57 +169,102 @@ sealed class Dashboard : Form
     {
         Text=Program.Title+"  /  MOZA AB6";
         Font=new Font("Segoe UI",10);
-        BackColor=Color.FromArgb(243,247,249);
-        ForeColor=Color.FromArgb(25,45,64);
+        BackColor=Color.FromArgb(12,22,35);
+        ForeColor=Color.FromArgb(232,241,250);
         AutoScaleDimensions=new SizeF(96,96);
         AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(842,660);
+        ClientSize=new Size(864,692);
+        DoubleBuffered=true;
         AutoScroll=true;
         FormBorderStyle=FormBorderStyle.FixedSingle;
         MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
+        SuspendLayout();
+        host=Place(new Panel {BackColor=Color.FromArgb(6,23,42)},0,0,864,64);
         using(var stream=typeof(Dashboard).Assembly.GetManifestResourceStream("citizenffb.png"))
         using(var logo=Image.FromStream(stream))
         {
             var icon=Place(new PictureBox {Image=new Bitmap(logo,80,80),SizeMode=PictureBoxSizeMode.Zoom},16,12,40,40);
             icon.Disposed+=(_,_)=>icon.Image?.Dispose();
         }
-        Caption("CitizenFFB",62,16,130).Font=new Font(Font.FontFamily,15,FontStyle.Bold);
-        Place(telemetry,195,14,243,36);
-        Place(device,446,14,252,36);
+        var brand=Caption("CitizenFFB",64,16,130);
+        brand.Font=new Font(Font.FontFamily,15,FontStyle.Bold);
+        brand.ForeColor=Color.White;
+        Place(telemetry,204,14,189,36);
+        Place(device,403,14,232,36);
         Badge(telemetry,"SC · Idle",ForeColor);
         Badge(device,"AB6 · Checking",ForeColor);
-        ActionButton("Devices",708,15,108,ShowDevices,ForeColor);
-        Caption("All effects (%)",18,56,119);
-        Place(batch,137,58,70,31);
-        ActionButton("Set all 18",216,54,110,ApplyAll,teal);
-        undo=ActionButton("Undo",333,54,80,UndoAll,ForeColor);
+        ActionButton("Devices",646,15,94,ShowDevices,ForeColor);
+        var logs=ActionButton("Open logs",748,15,98,OpenLogs,ForeColor,false);
+        host=null;
+        host=Place(new Panel {BackColor=surface},0,64,864,77);
+        Caption("Effect profile",246,4,138).ForeColor=accent;
+        mix.Items.AddRange(["SCM","NAV"]);
+        mix.SelectedIndex=0;
+        Place(mix,246,36,120,30);
+        mix.SelectedIndexChanged+=(_,_)=>SwitchMix(mix.SelectedIndex);
+        Caption("Master strength",20,4,183).Font=new Font(Font,FontStyle.Bold);
+        Place(master,16,34,159,32);
+        var masterText=Caption("100%",177,35,62);
+        masterText.ForeColor=accent;
+        master.ValueChanged+=(_,_)=>masterText.Text=master.Value+"%";
+        Place(new Panel {BackColor=BackColor},388,12,2,53);
+        Place(batch,411,15,69,29);
+        batch.AccessibleName="Strength for all effects, 5 to 25 percent";
+        apply=ActionButton("Apply 5% to all effects",492,10,246,ApplyAll,teal,false);
+        batch.ValueChanged+=(_,_)=>apply.Text=$"Apply {batch.Value}% to all effects";
+        undo=ActionButton("Undo",748,10,98,UndoAll,ForeColor,false);
+        undo.EnabledChanged+=(_,_)=>undo.Visible=undo.Enabled;
         undo.Enabled=false;
-        Caption("Hold the grip. Start low.",434,56,263);
-        var logs=ActionButton("Open logs",708,55,108,OpenLogs,ForeColor,false);
-        var tabs=Place(new TabControl(),8,92,826,361);
-        foreach(string title in new[]{"Stick & weapons","Flight & systems","Damage & travel","Ship & atmosphere"})
-            tabs.TabPages.Add(title);
+        Place(bulkNote,411,43,440,29);
+        bulkNote.ForeColor=accent;
+        bulkNote.Text="5–25% for this profile, including muted effects";
+        host=null;
+        string[] titles=["Stick & recoil","Flight systems","Damage & travel","Ship profiles","Lighting","Advanced"];
+        var pages=new Panel[titles.Length];
+        var nav=new Button[titles.Length];
+        void SelectPage(int selected)
+        {
+            for(int i=0;i<nav.Length;i++)
+            {
+                pages[i].Visible=i==selected;
+                nav[i].BackColor=i==selected?teal:BackColor;
+                nav[i].ForeColor=i==selected?Color.White:ForeColor;
+            }
+        }
+        for(int i=0;i<titles.Length;i++)
+        {
+            int n=i;
+            nav[i]=ActionButton(titles[i],16+139*i,152,137,()=>SelectPage(n),teal,false);
+            nav[i].UseMnemonic=false;
+            pages[i]=Place(new Panel {BackColor=surface},16,186,832,332);
+        }
+        SelectPage(0);
         for(int page=0;page<3;page++)
         {
-        host=tabs.TabPages[page];
-        Caption("EFFECT",24,0,180);
-        Caption("STRENGTH",223,0,170);
-        Caption("INPUT",452,0,85);
-        Caption("WHAT TO EXPECT",545,0,200);
+        host=pages[page];
+        Caption("Effect",20,3,200).ForeColor=accent;
+        Caption("Strength",268,3,170).ForeColor=accent;
+        Caption("Signal",605,3,85).ForeColor=accent;
         for(int i=page*6;i<page*6+6;i++)
         {
-            int n=i, y=32+(i%6)*49;
-            Caption(names[i],24,y,194);
-            var value=Caption(i<6?"5%":"3%",399,y,50);
-            var slider=gains[i]=Place(new TrackBar {Maximum=25,Value=i<6?5:3,TickFrequency=5,AutoSize=false},214,y,180,42);
+            int n=i, y=33+(i%6)*49;
+            Place(new Panel {BackColor=BackColor},20,y,792,1);
+            var title=Caption(names[i],20,y+2,236);
+            title.Height=24;
+            title.Font=new Font(Font,FontStyle.Bold);
+            var hint=Caption(hints[i],20,y+24,242);
+            hint.Height=20;
+            hint.ForeColor=Color.FromArgb(167,188,209);
+            hint.Font=new Font(Font.FontFamily,9);
+            var value=Caption(i<6?"5%":"3%",526,y+9,57);
+            var slider=gains[i]=Place(new StrengthBar {Value=i<6?5:3,AccessibleName=names[i]},261,y+8,257,32);
             slider.ValueChanged+=(_,_)=>value.Text=slider.Value+"%";
-            meters[i]=Place(new ProgressBar {Maximum=10000},452,y+8,76,15);
-            Caption(hints[i],545,y,206);
-            ActionButton("Test",752,y,64,()=>Begin(n,true),teal);
+            meters[i]=Place(new StrengthBar(true) {Maximum=10000,AccessibleName=names[i]+" signal"},605,y+20,96,8);
+            ActionButton("Test",733,y+7,79,()=>Begin(n,true),ForeColor);
         }
         }
-        host=tabs.TabPages[3];
+        host=pages[3];
         Place(identity,24,18,470,30);
         identity.Text="No ship · select a size to preview offline";
         size.Items.AddRange(["Small","Medium","Large","Capital"]);
@@ -221,12 +288,10 @@ sealed class Dashboard : Form
         Place(preview,219,216,116,30);
         Caption("Strength blends from space to full atmosphere as density rises, then scales by ship size.",24,260,770);
         Caption("Offline density (kg/m³) and size affect Test buttons. Each output axis per effect type caps at 25%.",24,291,790);
-        tabs.TabPages.Add("Lighting");
-        host=tabs.TabPages[4];
+        host=pages[4];
         BuildLights();
-        tabs.TabPages.Add("Gunfire");
-        host=tabs.TabPages[5];
-        Caption("Recoil and lighting source",24,15,740).Font=new Font(Font,FontStyle.Bold);
+        host=pages[5];
+        Caption("Optional fire button fallback",24,15,740).Font=new Font(Font,FontStyle.Bold);
         Caption("Star Citizen takes priority. Learn your fire button to fill in missing gunfire telemetry.",24,53,760);
         Place(triggerInfo,24,100,760,36);
         Bind(null);
@@ -236,25 +301,24 @@ sealed class Dashboard : Form
         },teal);
         ActionButton("Clear binding",204,148,165,()=>Bind(null),ForeColor);
         Caption("Save settings to keep this choice. Use Monitor to check the source without motor output.",24,196,770);
-        Caption("While in a ship, the fallback follows button presses even if the weapon cannot fire.",24,232,770);
+        Caption("NAV blocks both gunfire sources. In other modes a trigger press can simulate dry fire.",24,232,770);
         Caption("For LEDs, enable RGB in Lighting and check Gunfire. Global strength affects motors only.",24,268,770);
         host=null;
-        Place(yaw,24,456,210,32);
-        ActionButton("Save settings",246,455,139,Save,ForeColor,false);
-        Caption("Global strength",404,457,136);
-        Place(master,536,455,213,42);
-        var masterText=Caption("100%",754,457,65);
-        master.ValueChanged+=(_,_)=>masterText.Text=master.Value+"%";
-        Place(password,24,513,287,32);
-        ActionButton("Monitor",326,509,105,()=>Begin(-1,false),ForeColor);
-        ActionButton("Start live FFB",443,509,155,()=>Begin(-1,true),teal);
-        ActionButton("STOP   /   F12",613,509,203,()=>Stop("Stopped."),Color.Firebrick,false);
-        Place(vibration,24,551,625,36);
+        Place(yaw,21,525,212,34);
+        ActionButton("Import…",457,525,114,()=>Preset(false),button);
+        ActionButton("Export…",580,525,114,()=>Preset(true),button);
+        ActionButton("Save settings",703,525,145,Save,ForeColor,false);
+        Place(password,20,578,294,32);
+        ActionButton("Monitor",328,573,121,()=>Begin(-1,false),ForeColor);
+        ActionButton("Start live FFB",460,573,204,()=>Begin(-1,true),teal);
+        ActionButton("Stop   ·   F12",676,573,172,()=>Stop("Stopped."),Color.Firebrick,false);
+        Place(vibration,21,611,820,28);
         vibration.Text="Vibration · Idle";
-        vibration.ForeColor=teal;
-        Place(mute,650,551,170,36);
-        Place(status,24,593,790,60);
-        status.Text="Ready. Offline tests need only the AB6. Live modes require Game Telemetry.";
+        vibration.ForeColor=accent;
+        Place(mute,253,525,170,34);
+        Place(status,21,641,820,49);
+        status.Text="Hold the grip and start low. Test runs for two seconds without the game.";
+        ResumeLayout(true);
         timer.Tick+=(_,_)=>Guard(Tick);
         FormClosing+=(_,_)=>Stop("Closing");
         FormClosed+=(_,_)=>{ lights?.Dispose(); ledTimer.Dispose(); health.Dispose(); timer.Dispose(); log?.Dispose(); };
@@ -268,37 +332,80 @@ sealed class Dashboard : Form
             log=new DebugLog(Path.Combine(Path.GetDirectoryName(path),"Logs"));
             Guard(RefreshDevice); health.Start();
         };
+        banks=[Strengths(),Strengths()];
         try
         {
-            if(File.Exists(path) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) is { Gains.Length:>=6 } s)
-            {
-                yaw.Checked=s.Yaw;
-                preferred=s.Preferred;
-                master.Value=Math.Clamp(s.Master,0,150);
-                Bind(s.Trigger);
-                LoadColors(s.Lighting);
-                for(int i=0;i<Math.Min(gains.Length,s.Gains.Length);i++) gains[i].Value=Math.Clamp(s.Gains[i],0,25);
-                if(s.Profile?.Length==7)
-                    for(int i=0;i<7;i++) profile[i].Value=Math.Clamp(s.Profile[i]/(i==2?1000m:1),profile[i].Minimum,profile[i].Maximum);
-                if(s.Ships!=null) foreach(var pair in s.Ships) classes[pair.Key]=Math.Clamp(pair.Value,0,3);
-            }
+            if(File.Exists(path)) Restore(JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)),false);
         }
         catch(Exception) { status.Text="Could not load settings. Using defaults."; }
+    }
+    void Restore(Settings s,bool portable)
+    {
+                if(s?.Gains is not {Length:>=6} || (portable && (s.Gains.Length!=gains.Length ||
+                    s.Gains.Any(v=>v<0 || v>25) || s.Master is <0 or >150 || s.Profile?.Length!=7 ||
+                    s.Profile.Where((v,i)=>i==2?v<1 || v>100000:v<0 || v>150).Any() ||
+                    s.Ships?.Values.Any(v=>v<0 || v>3)==true)) ||
+                    (s.NavGains!=null && (s.NavGains.Length!=gains.Length || s.NavGains.Any(v=>v<0 || v>25))))
+                    throw new InvalidDataException("Invalid CitizenFFB preset.");
+                yaw.Checked=s.Yaw;
+                if(!portable) { preferred=s.Preferred; Bind(s.Trigger); }
+                master.Value=Math.Clamp(s.Master,0,150);
+                LoadColors(s.Lighting);
+                var standard=Strengths();
+                for(int i=0;i<Math.Min(gains.Length,s.Gains.Length);i++) standard[i]=Math.Clamp(s.Gains[i],0,25);
+                banks=[standard,(s.NavGains??standard).ToArray()];
+                for(int i=0;i<gains.Length;i++) gains[i].Value=banks[editing][i];
+                undoGains=null;
+                undo.Enabled=false;
+                if(s.Profile?.Length==7)
+                    for(int i=0;i<7;i++) profile[i].Value=Math.Clamp(s.Profile[i]/(i==2?1000m:1),profile[i].Minimum,profile[i].Maximum);
+                classes.Clear();
+                if(s.Ships!=null) foreach(var pair in s.Ships) classes[pair.Key]=Math.Clamp(pair.Value,0,3);
+    }
+    string SerializeSettings(bool portable)
+    {
+        banks[editing]=Strengths();
+        return JsonSerializer.Serialize(new Settings(banks[0],yaw.Checked,
+            profile.Select((p,i)=>(int)(p.Value*(i==2?1000:1))).ToArray(),classes,
+            portable?null:preferred,ColorsToSave(),master.Value,portable?null:trigger,banks[1]),
+            new JsonSerializerOptions {WriteIndented=true,DefaultIgnoreCondition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull});
+    }
+    void Preset(bool export)
+    {
+        using FileDialog dialog=export?new SaveFileDialog {FileName="CitizenFFB.json"}:new OpenFileDialog();
+        dialog.Filter="CitizenFFB preset (*.json)|*.json";
+        if(dialog.ShowDialog(this)!=DialogResult.OK) return;
+        try
+        {
+            if(export) File.WriteAllText(dialog.FileName,SerializeSettings(true));
+            else
+            {
+                if(new FileInfo(dialog.FileName).Length>1048576) throw new InvalidDataException("Preset exceeds 1 MB.");
+                Restore(JsonSerializer.Deserialize<Settings>(File.ReadAllText(dialog.FileName)),true);
+                bulkNote.Text="Both profiles loaded. Save settings to keep.";
+            }
+            status.Text=(export?"Exported ":"Imported ")+Path.GetFileName(dialog.FileName);
+        }
+        catch(Exception ex) { status.Text="Preset error · "+ex.Message; }
     }
 
     void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path));
-        File.WriteAllText(path,JsonSerializer.Serialize(new Settings(Strengths(),yaw.Checked,profile.Select((p,i)=>(int)(p.Value*(i==2?1000:1))).ToArray(),classes,preferred,ColorsToSave(),master.Value,trigger)));
+        File.WriteAllText(path,SerializeSettings(false));
+        bulkNote.Text="Strengths saved. Applying a new value includes muted effects.";
         if(!timer.Enabled) status.Text="Effects, profiles and lighting saved. Passphrase excluded.";
     }
     int[] Strengths()=>gains.Select(g=>g.Value).ToArray();
     void ApplyAll()
     {
-        undoGains=Strengths();
+        int[] values=Strengths();
+        int count=values.Count(v=>v!=(int)batch.Value);
+        if(count==0) { bulkNote.Text=$"All effects are already at {batch.Value}%."; return; }
+        undoGains=values;
         foreach(var gain in gains) gain.Value=(int)batch.Value;
         undo.Enabled=true;
-        status.Text=$"All 18 effects set to {batch.Value}%, including previously muted effects. Save settings to keep.";
+        bulkNote.Text=$"Updated {count} of {gains.Length} effects to {batch.Value}%. Save to keep.";
     }
     void UndoAll()
     {
@@ -306,7 +413,7 @@ sealed class Dashboard : Form
         for(int i=0;i<gains.Length;i++) gains[i].Value=undoGains[i];
         undoGains=null;
         undo.Enabled=false;
-        status.Text="Previous effect strengths restored.";
+        bulkNote.Text="Previous strengths restored. Save to keep.";
     }
     void Guard(Action action)
     {
@@ -447,7 +554,7 @@ sealed class Dashboard : Form
         test=row;
         deadline=Environment.TickCount64+(row<0?8000:2000);
         foreach(var b in actions) b.Enabled=false;
-        password.Enabled=yaw.Enabled=false;
+        mix.Enabled=password.Enabled=yaw.Enabled=false;
         timer.Interval=row<0?15:40;
         timer.Start();
     }
@@ -473,6 +580,7 @@ sealed class Dashboard : Form
         int[] raw;
         float? nativeGun=null;
         string source="Test";
+        string mode="";
         bool traveling=false;
         if(test>=0)
         {
@@ -503,6 +611,9 @@ sealed class Dashboard : Form
             sequence=frame.Header.Sequence;
             deadline=now+300;
             var ship=frame.Vehicle?.State;
+            mode=Recoil.Mode(ship);
+            mix.SelectedIndex=Recoil.InNav(ship)?1:0;
+            if(Recoil.InNav(ship)) pressedUntil=0;
             traveling=ship?.QuantumTravel?.State==4;
             SetShip(FlightEffects.Key(ship));
             double density=FlightEffects.Density(ship);
@@ -512,10 +623,13 @@ sealed class Dashboard : Form
             raw[4]=recoil.Read(ship,raw[4],now<pressedUntil,now);
             source=recoil.Source;
             if(ship?.Type!=1) pressedUntil=0;
-            status.Text=(output==null?"Monitoring":"Live FFB")+$" · {ship?.Name} · {size.Text} · {density:F3} kg/m³";
+            status.Text=(output==null?"Monitoring":"Live FFB")+$" · {ship?.Name}"+(mode==""?"":" · "+mode)+$" · {size.Text} · {density:F3} kg/m³";
         }
         factor*=master.Value/100.0;
-        if(lights!=null) UpdateLights(raw,now,traveling);
+        if(lights!=null)
+        {
+            UpdateLights(raw,now,traveling,mode=="NAV");
+        }
         status.Text+=$" · {factor:P0} strength";
         if(test<0) status.Text+=$"\nGunfire: {recoil.Source} · "+
             (triggerMissing?"Trigger unavailable":trigger==null?"Trigger not bound":"Trigger bound")+
@@ -528,7 +642,7 @@ sealed class Dashboard : Form
         if(vibration.Text!=label) vibration.Text=label;
         output?.Apply(levels);
         string key=$"ship={shipKey} source={source} trigger={(triggerMissing?"unavailable":trigger==null?"unbound":now<pressedUntil?"pressed":"released")} native={(nativeGun==null?"missing":nativeGun>0?"active":"zero")} RGB={(lights==null?"off":current<0?"idle":palette[current].Name)}";
-        key+=" "+label;
+        key+=" mode="+mode+" "+label;
         if(now>=nextSample || key!=lastEvent)
         {
             lastEvent=key;
@@ -559,7 +673,7 @@ sealed class Dashboard : Form
         SetShip("");
         foreach(var b in actions) b.Enabled=true;
         undo.Enabled=undoGains!=null;
-        password.Enabled=yaw.Enabled=true;
+        mix.Enabled=password.Enabled=yaw.Enabled=true;
         foreach(var meter in meters) meter.Value=0;
         status.Text=message;
     }
@@ -612,7 +726,7 @@ sealed class Dashboard : Form
     {
         Place(baseRgb,24,12,125,34);
         Place(gripRgb,157,12,92,34);
-        var toggle=Place(new Button {Text="Enable RGB"},253,12,150,35);
+        var toggle=Place(new Button {Text="Enable RGB",FlatStyle=FlatStyle.Flat,BackColor=button},253,12,150,35);
         toggle.Click+=(_,_)=>Guard(()=>{
             if(lights==null)
             {
@@ -671,8 +785,9 @@ sealed class Dashboard : Form
         swatch.ForeColor=n<0?ForeColor:chips[n,0].ForeColor;
     }
     void ClearLights() { previewUntil=holdUntil=0; ShowLight(-1); }
-    void UpdateLights(int[] a,long now,bool traveling)
+    void UpdateLights(int[] a,long now,bool traveling,bool nav)
     {
+        if(nav && current>=0 && palette[current].Row==4) holdUntil=0;
         int n=Cue(a,traveling);
         if(current>=0 && enabled[current].Checked && now<holdUntil && (n<0 || n>current)) return;
         if(n>=0) holdUntil=now+(n<3?550:180);
@@ -685,10 +800,34 @@ sealed class Dashboard : Form
     }
     void CheckControls()
     {
+        var legacy=new Settings(Enumerable.Repeat(7,18).ToArray(),false,Preferred:Guid.NewGuid(),
+            Trigger:new FireTrigger(Guid.NewGuid(),"Private device",1));
+        Restore(legacy,false);
+        gains[0].Value=11;
+        mix.SelectedIndex=1;
+        if(gains[0].Value!=7) throw new Exception("Legacy NAV migration failed");
+        gains[0].Value=2;
+        var preset=SerializeSettings(true);
+        if(preset.Contains("Preferred") || preset.Contains("Trigger") || preset.Contains("Private device"))
+            throw new Exception("Device data exported");
+        gains[0].Value=22;
+        Restore(JsonSerializer.Deserialize<Settings>(preset),true);
+        if(gains[0].Value!=2 || trigger!=legacy.Trigger || preferred!=legacy.Preferred) throw new Exception("NAV import failed");
+        mix.SelectedIndex=0;
+        if(gains[0].Value!=11) throw new Exception("SCM import failed");
+        try { Restore(legacy with {NavGains=[99]},true); throw new Exception("Invalid import accepted"); }
+        catch(InvalidDataException) {}
+        Bind(null);
+        preferred=null;
+        Console.WriteLine("SCM and NAV profiles, migration, portable preset and device privacy passed.");
         int[] before=Strengths();
+        foreach(var b in actions) b.Enabled=false;
         batch.Value=17;
+        if(!apply.Enabled || !apply.Text.Contains("17%")) throw new Exception("Live apply unavailable");
         ApplyAll();
         if(Strengths().Any(x=>x!=17)) throw new Exception("Bulk setting failed");
+        ApplyAll();
+        if(!undo.Enabled || !bulkNote.Text.Contains("already")) throw new Exception("Repeat apply failed");
         UndoAll();
         if(!before.SequenceEqual(Strengths())) throw new Exception("Undo failed");
         if(Retryable(StatusCode.Unauthenticated) || Retryable(StatusCode.PermissionDenied))
@@ -740,6 +879,24 @@ sealed class Dashboard : Form
            JsonSerializer.Deserialize<Settings>("{\"Yaw\":true}").Master!=100 ||
            FireTrigger.Rising([false,false],[false,true])!=1) throw new Exception("Trigger settings failed");
         var shots=new Recoil();
+        var navFrame=Frame.Parser.ParseFrom(Convert.FromHexString("1A06120462020801"));
+        var vessel=navFrame.Vehicle.State;
+        vessel.Type=1;
+        navFrame.ForceFeedback=new Feedback {Gunfire=1};
+        vessel.MasterMode.Mode=2;
+        rgb[4]=shots.Read(vessel,10000,false,10);
+        panel.UpdateLights(rgb,10,false,false);
+        if(panel.current!=9) throw new Exception("SCM shot missing");
+        vessel.MasterMode.Mode=1;
+        rgb[4]=shots.Read(vessel,10000,true,20);
+        panel.UpdateLights(rgb,20,false,true);
+        if(panel.current==9 || rgb[4]!=0 || panel.effects.Read(navFrame,false,20)[4]!=0)
+            throw new Exception("NAV gunfire suppression failed");
+        vessel.MasterMode.Mode=2;
+        if(shots.Read(vessel,0,false,30)!=0 || shots.Read(vessel,10000,false,40)!=10000)
+            throw new Exception("SCM recovery failed");
+        shots=new Recoil();
+        Console.WriteLine("SCM to NAV recoil, trigger, lighting and SCM recovery passed.");
         var demoShip=new Ship {ClassName="Eclipse",Type=1};
         int[] sample=new int[18];
         sample[4]=shots.Read(demoShip,0,true,100);

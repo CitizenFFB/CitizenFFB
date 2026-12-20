@@ -108,7 +108,8 @@ class Program
                     last = frame.Header.Sequence;
                     received = Environment.TickCount64;
                     var f = frame.ForceFeedback;
-                    output.Apply(Map(f, yaw, gain));
+                    var levels=Map(f,yaw,gain);
+                    output.Apply(Recoil.InNav(frame.Vehicle?.State)?levels with {Gun=0}:levels);
                     string Pair(Axis a) => $"{a?.Resistance ?? 0:F2}/{a?.Damping ?? 0:F2}";
                     Console.Write(("\r" + last + (f == null ? " No FFB data" :
                         $" Pitch {Pair(f.Angular?.X)} Roll {Pair(f.Angular?.Y)} Yaw {Pair(f.Angular?.Z)} Gun {f.Gunfire:F2} Shake {f.StickShaker:F2}")).PadRight(105));

@@ -79,12 +79,24 @@ record FireTrigger(Guid Device,string Name,int Button)
 
 sealed class Recoil
 {
+    public static bool InNav(Flight.Ship ship)=>ship?.MasterMode?.Mode==1;
+    public static string Mode(Flight.Ship ship)=>ship?.MasterMode?.Mode switch
+    {
+        1=>"NAV",2=>"SCM",3=>"Stealth",_=>""
+    };
     long until;
     int level;
     string key="";
     public string Source {get;private set;}="Idle";
     public int Read(Flight.Ship ship,int game,bool pressed,long now)
     {
+        if(InNav(ship))
+        {
+            until=0;
+            level=0;
+            Source="Blocked in NAV";
+            return 0;
+        }
         var next=FlightEffects.Key(ship);
         bool dead=ship is {HasHealth:true,Health:0};
         if(next!=key || dead || ship?.Type!=1) until=0;

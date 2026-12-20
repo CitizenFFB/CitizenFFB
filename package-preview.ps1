@@ -5,7 +5,7 @@ try {
     if (Test-Path release) { throw 'Use a clean checkout without previous publish output.' }
     ./build.ps1
     $version = (Get-Item release/CitizenFFB.exe).VersionInfo.ProductVersion
-    if ($version -ne '0.3.0') { throw 'Unexpected version' }
+    if ($version -ne '0.4.0') { throw 'Unexpected version' }
     $zip = "CitizenFFB-v$version-win-x64-DirectInput.zip"
     $pack = New-Item -ItemType Directory -Path "obj/bundle-$([guid]::NewGuid())"
     Copy-Item release/CitizenFFB.exe,LICENSE,THIRD_PARTY.md,README.md,PRIVACY.md,SECURITY.md,CHANGELOG.md -Destination $pack.FullName
@@ -18,7 +18,7 @@ try {
         Get-ChildItem $versionDir.FullName -File | Where-Object Name -Match '^(LICENSE(\.TXT)?|THIRD-PARTY-NOTICES.TXT)$' |
             ForEach-Object { Copy-Item $_.FullName "$pack/notices/$runtime-$($_.Name)" }
     }
-    Get-Content docs/RELEASE-v0.3.0.md -Raw | Set-Content "$pack/START-HERE.txt" -Encoding utf8
+    Get-Content docs/RELEASE-v0.4.0.md -Raw | Set-Content "$pack/START-HERE.txt" -Encoding utf8
     Compress-Archive -Path "$pack/*" -DestinationPath $zip
     $check = "obj/check-$([guid]::NewGuid())"
     Expand-Archive $zip -DestinationPath $check
@@ -27,7 +27,7 @@ try {
     Get-Content obj/package-test.txt
     if ($p.ExitCode -ne 0 -or !(Select-String -Path obj/package-test.txt -SimpleMatch 'Optional MOZA RGB SDK unavailable')) { throw 'Check failed for the extracted preview' }
     $hash = (Get-FileHash $zip).Hash.ToLowerInvariant()
-    $notes = (Get-Content docs/RELEASE-v0.3.0.md -Raw) -replace '^#[^\n]+\s*',''
+    $notes = (Get-Content docs/RELEASE-v0.4.0.md -Raw) -replace '^#[^\n]+\s*',''
     "$notes`nSHA-256: $hash" | Set-Content obj/release-notes.md -Encoding utf8
 } finally {
     Pop-Location

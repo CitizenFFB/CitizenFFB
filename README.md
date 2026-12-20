@@ -6,7 +6,7 @@
 
 **Force feedback for Star Citizen on the MOZA AB6.** CitizenFFB reads the game’s local telemetry and translates it into joystick resistance, damping, vibration and optional RGB alerts. It runs on Windows x64 alongside the game. No Stream Deck is required.
 
-[User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE-v0.3.0.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
+[User guide](docs/USER_GUIDE.md) · [Release notes](docs/RELEASE-v0.4.0.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
 
 ## What you can feel
 
@@ -22,7 +22,7 @@ Tune **18 effects** independently, adjust global strength, and preview different
 
 ## Windows download
 
-Open the [v0.3.0 preview](https://github.com/CitizenFFB/CitizenFFB/releases/tag/v0.3.0) and download **CitizenFFB-v0.3.0-win-x64-DirectInput.zip**. Extract it and run **CitizenFFB.exe**. This unsigned Windows x64 build includes the runtime. RGB requires a personal build with the optional MOZA SDK.
+Open the [v0.4.0 preview](https://github.com/CitizenFFB/CitizenFFB/releases/tag/v0.4.0) and download **CitizenFFB-v0.4.0-win-x64-DirectInput.zip**. Extract it and run **CitizenFFB.exe**. This unsigned Windows x64 build includes the runtime. RGB requires a personal build with the optional MOZA SDK.
 
 ## Build the Windows preview
 
@@ -54,7 +54,7 @@ dotnet publish CitizenFFB.csproj -c Release -r win-x64 --self-contained true -p:
 ## Limits and troubleshooting
 
 * Effects can add together. The 25% limit applies to each mixed channel. It does not cap total torque.
-* If a weapon produces no input, try **Gunfire → Learn trigger**. The fallback can also respond during cooldown or dry fire.
+* If a weapon produces no input, try **Advanced → Learn trigger**. The fallback can also respond during cooldown or dry fire.
 * Ship size is a catalog estimate. Unknown classes start at Medium. Shield power changes can resemble damage. A reported drop to zero health is only an estimate of destruction.
 * The client targets [RSI SDK 5.0.4](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/download/). Changes to game telemetry, firmware or drivers can affect behavior. See the [user guide](docs/USER_GUIDE.md) for device selection, lighting and diagnostics.
 

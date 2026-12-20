@@ -4,11 +4,21 @@
 
 The SC badge says Receiving when fresh data arrives, even when the current frame has no force signals. A stalled stream times out. The AB6 badge checks DirectInput every second. Input acquired confirms the app can read the device. Neither check measures physical motor output.
 
+## Effect profiles and files
+
+While stopped, choose **SCM** or **NAV** under **Effect profile** to edit and test its 18 strengths. Both start with your previous settings. Monitor and live flight follow telemetry automatically. SCM is the fallback for other or unknown modes. Bulk edits affect only the displayed profile. Master strength, ship and atmosphere scaling, yaw and lighting are shared.
+
+**Save settings** remembers both profiles on this PC. While stopped, use **Export** to save both profiles and shared tuning to a JSON file. **Import** replaces the current tuning. Save settings to keep the imported values after restart. The passphrase, device selection and trigger binding stay out of portable files.
+
+Leave the fire button unassigned if the Gunfire meter responds when firing in SCM. If telemetry misses shots, use **Advanced → Learn trigger**. A bound button can generate recoil even when the weapon cannot fire. Use **Clear binding** to return to telemetry alone.
+
 ## Connection and vibration controls
 
 Monitor and live mode automatically reconnect after a timeout or a temporary connection error. The GUI clears feedback, event history and lighting requests during the interruption. The selected mode resumes when fresh telemetry returns. Retries back off from one to fifteen seconds. Stop or F12 cancels retries. A rejected passphrase stops the connection until you enter a valid one.
 
-While stopped, select 5–25% and click **Set all 18**. This replaces every effect slider, including zeros. **Undo** restores the previous mix. **Save settings** keeps the change. Global strength is a separate multiplier. Start low because simultaneous effects add together.
+Choose 5–25% and click **Apply 5% to all effects**. The button displays your chosen percentage. This immediately replaces every effect slider, including zeros, even during live flight. **Undo** restores the previous mix. **Save settings** keeps the change. Master strength is a separate multiplier. Start low because simultaneous effects add together.
+
+When telemetry reports NAV, CitizenFFB clears gunfire recoil and firing lights even if the trigger is held. Other vibration sources remain active. Check the vibration readout to identify them.
 
 The vibration line names the active periodic effects across all tabs. Monitor previews the same sources without motor output. **Mute vibration** silences the two vibration channels for this session while keeping friction, damping, centering and RGB. If a shake remains with vibration muted, isolate Air stiffness, Engine resistance and the base's own settings. If it disappears, set the indicated effect slider to zero and retest.
 
@@ -16,12 +26,12 @@ The vibration line names the active periodic effects across all tabs. Monitor pr
 
 1. Secure the base and calibrate it in MOZA Cockpit. Use a separate DirectInput preset with low overall force. Keep some hardware centering if desired. Close other FFB utilities. Check that joy.cpl lists MOZA AB6.
 2. In Star Citizen open Options → Comms, FOIP, VR & Head Tracking. Set Local Services Access to Local Only and Game Telemetry to Yes. Leave Game Telemetry Actions off. Note the Game Telemetry Passphrase.
-3. Open Start.cmd. Enter the passphrase and click Monitor. The app only sends it to 127.0.0.1 port 2942 and does not save it. In a ship, maneuver and fire. The input meters show the game signals before scaling. A learned trigger can also supply recoil.
+3. Open CitizenFFB.exe. Enter the passphrase and click Monitor. The app only sends it to 127.0.0.1 port 2942 and does not save it. In a ship, maneuver and fire. The input meters show the game signals before scaling. A learned trigger can also supply recoil.
 4. Click Stop. Choose roll or yaw to match your horizontal binding. Vertical is pitch. Start at 5% per effect. Keep a hand on the grip and the base power switch accessible. Click Start live FFB. Verify the stick still controls the game. Hold F12 or click Stop to release the device. If forces behave unexpectedly, turn off the base.
 
 ## Gunfire and global strength
 
-With playback stopped, open Gunfire → Learn trigger. Release the trigger and press it once on the controller used in game. Check the device and button, then Save settings. If the game sends no gunfire level, the binding supplies full input to the Gunfire slider and lighting event while flying a ship. This also responds during cooldown or dry fire. Clear binding returns to telemetry only. Short signals last at least 160 ms. Monitor shows the source without driving motors.
+With playback stopped, open Advanced → Learn trigger. Release the trigger and press it once on the controller used in game. Check the device and button, then Save settings. If the game sends no gunfire level, the binding supplies full input to the Gunfire slider and lighting event while flying a ship. This also responds during cooldown or dry fire. Clear binding returns to telemetry only. Short signals last at least 160 ms. Monitor shows the source without driving motors.
 
 Global strength scales live and test motor output from 0 to 150% before the existing channel caps. It defaults to 100%. Zero mutes motor effects while leaving RGB and meters active. Start with Gunfire at 5% and low global strength.
 

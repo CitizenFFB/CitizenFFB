@@ -24,6 +24,7 @@ sealed class FlightEffects
         var a=new int[Count];
         a[0]=v.X; a[1]=v.Y; a[2]=v.DX; a[3]=v.DY; a[4]=v.Gun; a[5]=v.Shake;
         var s=frame.Vehicle?.State;
+        if(Recoil.InNav(s)) a[4]=0;
         var old=previous;
         previous=s;
         if(Key(s)=="" || Key(s)!=Key(old)) { old=null; Array.Clear(ends); spoolUntil=0; }

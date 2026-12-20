@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   offline:
-    if: github.ref != 'refs/tags/v0.3.0'
+    if: github.ref != 'refs/tags/v0.4.0'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -18,7 +18,7 @@ jobs:
         shell: pwsh
         run: ./build.ps1
   preview:
-    if: github.event_name == 'push' && github.repository == 'CitizenFFB/CitizenFFB' && github.ref == 'refs/tags/v0.3.0'
+    if: github.event_name == 'push' && github.repository == 'CitizenFFB/CitizenFFB' && github.ref == 'refs/tags/v0.4.0'
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
@@ -38,4 +38,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.3.0 CitizenFFB-v0.3.0-win-x64-DirectInput.zip --verify-tag --prerelease --title "CitizenFFB v0.3.0 · Windows x64 preview" --notes-file obj/release-notes.md
+          gh release create v0.4.0 CitizenFFB-v0.4.0-win-x64-DirectInput.zip --verify-tag --prerelease --title "CitizenFFB v0.4.0 · Windows x64 preview" --notes-file obj/release-notes.md
